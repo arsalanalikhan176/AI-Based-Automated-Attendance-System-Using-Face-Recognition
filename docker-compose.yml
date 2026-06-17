@@ -1,0 +1,33 @@
+services:
+  attendance:
+    build: .
+    container_name: attendance-system
+    ports:
+      - "5000:5000"
+    environment:
+      # IMPORTANT: change this to a long random string for any real deployment.
+      ATTENDANCE_SECRET_KEY: "please-change-this-secret-key"
+      # Optional: fix the gate-kiosk token so its URL stays stable across restarts.
+      # KIOSK_TOKEN: "your-long-random-kiosk-token"
+      DB_PATH: "/app/data/attendance.db"
+      FLASK_DEBUG: "0"
+
+      # ---- Switch to MySQL later by uncommenting these (and PyMySQL in requirements) ----
+      # DB_BACKEND: "mysql"
+      # DB_HOST: "db"
+      # DB_PORT: "3306"
+      # DB_NAME: "attendance"
+      # DB_USER: "root"
+      # DB_PASSWORD: "your-db-password"
+
+    volumes:
+      - attendance-data:/app/data          # persists the SQLite database
+
+    # ---- Linux + USB webcam only: uncomment to give the server the camera ----
+    # devices:
+    #   - "/dev/video0:/dev/video0"
+
+    restart: unless-stopped
+
+volumes:
+  attendance-data:

@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Attendance · Student Portal</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='admin.css') }}">
+</head>
+<body>
+<div class="layout" id="layout">
+
+    <aside class="sidebar">
+        <div class="sidebar-head">
+            <span class="logo">🎓</span>
+            <span class="title">My Attendance</span>
+        </div>
+        <nav class="nav">
+            <button class="nav-item active" data-section="dashboard" title="Dashboard">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+                <span class="nav-label">Dashboard</span>
+            </button>
+            <button class="nav-item" data-section="records" title="My Records">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                <span class="nav-label">My Records</span>
+            </button>
+            <button class="nav-item" data-section="profile" title="Profile">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                <span class="nav-label">Profile</span>
+            </button>
+            <div class="nav-sep"></div>
+            <a class="nav-item" href="{{ url_for('change_password') }}" title="Change password">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                <span class="nav-label">Change password</span>
+            </a>
+            <a class="nav-item" href="{{ url_for('logout') }}" title="Logout">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                <span class="nav-label">Logout</span>
+            </a>
+        </nav>
+    </aside>
+
+    <div class="main">
+        <header class="topbar">
+            <div class="topbar-left">
+                <button class="toggle-btn" id="toggle" title="Collapse / expand menu">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+                </button>
+                <h1 id="page-title">Dashboard</h1>
+            </div>
+            <div class="topbar-right">
+                <div class="user-chip"><span class="avatar">{{ name[:1] | upper }}</span><span>{{ name }}</span></div>
+            </div>
+        </header>
+
+        <div class="content">
+            <!-- Dashboard -->
+            <section class="section active" id="sec-dashboard">
+                <div id="banner" class="card" style="font-size:1.1em;font-weight:700">Checking today's attendance…</div>
+
+                <div class="stats-row">
+                    <div class="stat present"><span class="num" id="m-ontime">0</span><span class="label">On-time days</span></div>
+                    <div class="stat rate"><span class="num" id="m-late">0</span><span class="label">Late days</span></div>
+                    <div class="stat absent"><span class="num" id="m-absent">0</span><span class="label">Absent days</span></div>
+                    <div class="stat total"><span class="num" id="m-total">0</span><span class="label">School days</span></div>
+                </div>
+
+                <div class="grid-2">
+                    <div class="card">
+                        <h2>Recent attendance</h2>
+                        <p class="desc">Last school days — <span id="legend-1"></span></p>
+                        <div id="student-timeline"></div>
+                    </div>
+                    <div class="card" style="text-align:center">
+                        <h2>My attendance rate</h2>
+                        <div id="student-donut" style="display:flex;justify-content:center;margin-top:10px"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Records -->
+            <section class="section" id="sec-records">
+                <div class="card">
+                    <h2>My attendance records</h2>
+                    <p class="desc">Every day you were marked, newest first.</p>
+                    <div class="table-wrap">
+                        <table>
+                            <thead><tr><th>Date</th><th>Time</th><th>Status</th><th>Note</th></tr></thead>
+                            <tbody id="records-body"><tr><td colspan="4">Loading…</td></tr></tbody>
+                        </table>
+                    </div>
+                    <div class="btn-row">
+                        <button class="btn btn-soft" onclick="loadMe()">↻ Refresh</button>
+                        <a class="btn btn-green" href="{{ url_for('student_report_csv') }}">↓ Download my report (CSV)</a>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Profile -->
+            <section class="section" id="sec-profile">
+                <div class="card">
+                    <h2>My profile</h2>
+                    <p class="desc">Your name is linked to face recognition and can't be changed here —
+                        contact the admin if it's wrong. You can update your contact details.</p>
+                    <div class="form-grid">
+                        <div class="field"><label>Name</label><input id="p-name" disabled></div>
+                        <div class="field"><label>Username</label><input id="p-username" disabled></div>
+                        <div class="field"><label>Email</label><input id="p-email" type="email" placeholder="you@example.com"></div>
+                        <div class="field"><label>Phone</label><input id="p-phone" placeholder="03xx-xxxxxxx"></div>
+                    </div>
+                    <div class="btn-row">
+                        <button class="btn btn-primary" onclick="saveProfile()">Save changes</button>
+                        <a class="btn btn-soft" href="{{ url_for('change_password') }}">Change password</a>
+                    </div>
+                    <p class="msg" id="profile-msg"></p>
+                </div>
+            </section>
+        </div>
+    </div>
+</div>
+
+<script src="{{ url_for('static', filename='charts.js') }}"></script>
+<script>
+    const layout = document.getElementById('layout');
+    if (localStorage.getItem('sidebarCollapsed') === '1') layout.classList.add('collapsed');
+    document.getElementById('toggle').addEventListener('click', () => {
+        layout.classList.toggle('collapsed');
+        localStorage.setItem('sidebarCollapsed', layout.classList.contains('collapsed') ? '1' : '0');
+    });
+
+    const titles = {dashboard:'Dashboard', records:'My Records', profile:'Profile'};
+    document.querySelectorAll('.nav-item[data-section]').forEach(btn => {
+        btn.addEventListener('click', () => showSection(btn.dataset.section));
+    });
+    function showSection(name) {
+        document.querySelectorAll('.nav-item[data-section]').forEach(b =>
+            b.classList.toggle('active', b.dataset.section === name));
+        document.querySelectorAll('.section').forEach(s =>
+            s.classList.toggle('active', s.id === 'sec-' + name));
+        document.getElementById('page-title').textContent = titles[name];
+        if (name === 'profile') loadProfile();
+    }
+
+    function pill(status) {
+        const cls = String(status).replace('-', '').toLowerCase();
+        return `<span class="pill ${cls}">${status}</span>`;
+    }
+
+    async function loadToday() {
+        const d = await (await fetch('/api/student/today')).json();
+        const b = document.getElementById('banner');
+        if (d.marked) {
+            const late = d.status === 'Late';
+            b.style.background = late ? 'var(--amber-soft)' : 'var(--green-soft)';
+            b.style.color = late ? 'var(--amber-text)' : 'var(--green)';
+            b.innerHTML = late
+                ? `⏰ ${d.name}, you are marked <b>LATE</b> today (${d.date}) at ${d.time}.`
+                : `✅ ${d.name}, you are marked <b>ON-TIME</b> today (${d.date}) at ${d.time}. Have a great day!`;
+        } else {
+            b.style.background = 'var(--amber-soft)';
+            b.style.color = 'var(--amber-text)';
+            b.innerHTML = `⏳ ${d.name}, you have <b>not been marked</b> yet today (${d.date}).`;
+        }
+    }
+
+    async function loadMe() {
+        const d = await (await fetch('/api/student/me')).json();
+        document.getElementById('m-ontime').textContent = d.stats.on_time_days;
+        document.getElementById('m-late').textContent = d.stats.late_days;
+        document.getElementById('m-absent').textContent = d.stats.absent_days;
+        document.getElementById('m-total').textContent = d.stats.total_days;
+
+        donutChart('student-donut', d.stats.percentage, {label: 'present'});
+        statusTimeline('student-timeline', d.trend);
+        document.getElementById('legend-1').innerHTML = chartLegend();
+
+        const tb = document.getElementById('records-body');
+        tb.innerHTML = '';
+        if (!d.records.length) {
+            tb.innerHTML = '<tr><td colspan="4">No attendance recorded yet.</td></tr>';
+        } else {
+            d.records.forEach(r => {
+                const row = tb.insertRow();
+                row.insertCell().textContent = r.Date;
+                row.insertCell().textContent = r.Time;
+                const st = r.Status === 'Present' ? 'On-time' : r.Status;
+                row.insertCell().innerHTML = pill(st);
+                row.insertCell().textContent = r.Note || '';
+            });
+        }
+    }
+
+    async function loadProfile() {
+        const p = await (await fetch('/api/student/profile')).json();
+        document.getElementById('p-name').value = p.name;
+        document.getElementById('p-username').value = p.username;
+        document.getElementById('p-email').value = p.email;
+        document.getElementById('p-phone').value = p.phone;
+    }
+    async function saveProfile() {
+        const body = JSON.stringify({
+            email: document.getElementById('p-email').value.trim(),
+            phone: document.getElementById('p-phone').value.trim(),
+        });
+        await fetch('/api/student/profile', {method:'POST', headers:{'Content-Type':'application/json'}, body});
+        const m = document.getElementById('profile-msg');
+        m.className = 'msg ok'; m.textContent = 'Profile updated.';
+    }
+
+    function refresh() { loadToday(); loadMe(); }
+    refresh();
+    setInterval(loadToday, 6000);
+</script>
+</body>
+</html>

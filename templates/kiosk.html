@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Live Kiosk · Attendance System</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="brand">🎓 Attendance · Live Kiosk</div>
+        <div class="nav-links">
+            <a href="{{ url_for('admin') }}">← Dashboard</a>
+            <span class="badge">Admin</span>
+            <a href="{{ url_for('logout') }}">Logout</a>
+        </div>
+    </nav>
+
+    <div class="container">
+        <h1 class="page-title">📹 Live Attendance Kiosk</h1>
+        <p class="subtitle">Point the camera at students — recognised faces are marked present automatically.</p>
+
+        <div class="grid grid-2">
+            <div class="card">
+                <h2>Camera Feed</h2>
+                {% if recognition_available %}
+                    <div class="video-container">
+                        <img src="{{ url_for('video_feed') }}" alt="Live video feed">
+                    </div>
+                    <div class="notice" id="clock" style="margin-top:14px;background:#e3f2fd;color:#0d47a1;"></div>
+                {% else %}
+                    <div class="notice">⚠️ Live recognition is unavailable on this machine
+                        ({{ recognition_error }}).<br>
+                        Install <code>opencv-contrib-python</code> and connect a camera,
+                        then restart the server.</div>
+                {% endif %}
+            </div>
+
+            <div class="card">
+                <h2>Just Marked Present</h2>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>Name</th><th>Time</th></tr></thead>
+                        <tbody id="present-body"><tr><td colspan="2">Waiting…</td></tr></tbody>
+                    </table>
+                </div>
+                <p class="muted" id="count" style="margin-top:12px;"></p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        async function refresh() {
+            try {
+                const data = await (await fetch('/get_attendance')).json();
+                const tb = document.getElementById('present-body');
+                const present = data.records.filter(r => r.Status === 'Present');
+                tb.innerHTML = present.length ? '' : '<tr><td colspan="2">No one marked yet today.</td></tr>';
+                present.forEach(r => {
+                    const row = tb.insertRow();
+                    row.insertCell().textContent = r.Name;
+                    row.insertCell().textContent = r.Time;
+                });
+                document.getElementById('count').textContent =
+                    `${data.present_count} of ${data.total_students} present today.`;
+            } catch (e) { /* ignore transient errors */ }
+        }
+        function tick() {
+            const c = document.getElementById('clock');
+            if (c) c.textContent = '🟢 System active — ' + new Date().toLocaleTimeString();
+        }
+        setInterval(tick, 1000); tick();
+        setInterval(refresh, 4000); refresh();
+    </script>
+</body>
+</html>

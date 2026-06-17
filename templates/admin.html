@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Portal · Attendance System</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='admin.css') }}">
+</head>
+<body>
+<div class="layout" id="layout">
+
+    <!-- ================= Sidebar ================= -->
+    <aside class="sidebar">
+        <div class="sidebar-head">
+            <span class="logo">🎓</span>
+            <span class="title">Attendance</span>
+        </div>
+        <nav class="nav">
+            <button class="nav-item active" data-section="dashboard" title="Dashboard">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+                <span class="nav-label">Dashboard</span>
+            </button>
+            <button class="nav-item" data-section="students" title="Students">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                <span class="nav-label">Students</span>
+            </button>
+            <button class="nav-item" data-section="attendance" title="Attendance">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="m9 16 2 2 4-4"/></svg>
+                <span class="nav-label">Attendance</span>
+            </button>
+            <button class="nav-item" data-section="reports" title="Reports">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+                <span class="nav-label">Reports</span>
+            </button>
+            <button class="nav-item" data-section="kiosk" title="Gate Kiosk">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>
+                <span class="nav-label">Gate Kiosk</span>
+            </button>
+            <div class="nav-sep"></div>
+            <a class="nav-item" href="{{ url_for('kiosk') }}" title="Live Kiosk">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+                <span class="nav-label">Live Kiosk</span>
+            </a>
+            <a class="nav-item" href="{{ url_for('logout') }}" title="Logout">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                <span class="nav-label">Logout</span>
+            </a>
+        </nav>
+    </aside>
+
+    <!-- ================= Main ================= -->
+    <div class="main">
+        <header class="topbar">
+            <div class="topbar-left">
+                <button class="toggle-btn" id="toggle" title="Collapse / expand menu">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+                </button>
+                <h1 id="page-title">Dashboard</h1>
+            </div>
+            <div class="topbar-right">
+                <div class="user-chip">
+                    <span class="avatar">{{ name[:1] | upper }}</span>
+                    <span>{{ name }}</span>
+                </div>
+            </div>
+        </header>
+
+        <div class="content">
+            {% if not recognition_available %}
+            <div class="notice">⚠️ Live face recognition is disabled ({{ recognition_error }}).
+                Management and reporting features all work.</div>
+            {% endif %}
+
+            <!-- ---------- Dashboard ---------- -->
+            <section class="section active" id="sec-dashboard">
+                <div class="stats-row">
+                    <div class="stat total"><span class="num" id="s-total">0</span><span class="label">Students</span></div>
+                    <div class="stat present"><span class="num" id="s-ontime">0</span><span class="label">On-time today</span></div>
+                    <div class="stat late"><span class="num" id="s-late">0</span><span class="label">Late today</span></div>
+                    <div class="stat absent"><span class="num" id="s-absent">0</span><span class="label">Absent today</span></div>
+                    <div class="stat rate"><span class="num" id="s-rate">0%</span><span class="label">Attendance rate</span></div>
+                </div>
+                <div class="grid-2">
+                    <div class="card">
+                        <h2>Attendance trend</h2>
+                        <p class="desc">Recent days — <span id="legend"></span></p>
+                        <div id="trend-chart"></div>
+                    </div>
+                    <div class="card" style="text-align:center">
+                        <h2>Today's rate</h2>
+                        <div id="today-donut" style="display:flex;justify-content:center;margin-top:10px"></div>
+                    </div>
+                </div>
+                <div class="card">
+                    <h2>Today at a glance</h2>
+                    <p class="desc" id="today-date">—</p>
+                    <div class="table-wrap">
+                        <table>
+                            <thead><tr><th>Name</th><th>Time</th><th>Status</th><th>Note</th></tr></thead>
+                            <tbody id="dash-body"><tr><td colspan="4">Loading…</td></tr></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ---------- Students ---------- -->
+            <section class="section" id="sec-students">
+                <div class="card">
+                    <h2>Add a student</h2>
+                    <p class="desc">Create the account and assign a username &amp; password.
+                        Use the student's name exactly as their enrolled face folder so the
+                        camera recognises them automatically.</p>
+                    <div class="form-grid">
+                        <div class="field"><label>Full name</label><input id="add-name" placeholder="e.g. Areeb"></div>
+                        <div class="field"><label>Username</label><input id="add-username" placeholder="e.g. areeb"></div>
+                        <div class="field"><label>Password</label>
+                            <div class="pw-wrap">
+                                <input id="add-password" type="password" placeholder="min 4 characters">
+                                <button type="button" class="pw-toggle" aria-label="Show password" onclick="togglePw('add-password', this)"></button>
+                            </div>
+                        </div>
+                        <div class="field"><button class="btn btn-primary" style="width:100%" onclick="addStudent()">+ Add student</button></div>
+                    </div>
+                    <p class="msg" id="add-msg"></p>
+                </div>
+
+                <div class="card">
+                    <h2>Student directory</h2>
+                    <p class="desc">All student accounts and their attendance figures.</p>
+                    <div class="table-wrap">
+                        <table>
+                            <thead><tr>
+                                <th>Name</th><th>Username</th><th>Face</th><th>Present</th>
+                                <th>Absent</th><th>%</th><th>Last seen</th><th>Actions</th>
+                            </tr></thead>
+                            <tbody id="students-body"><tr><td colspan="8">Loading…</td></tr></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ---------- Attendance ---------- -->
+            <section class="section" id="sec-attendance">
+                <div class="card">
+                    <h2>School timing</h2>
+                    <p class="desc">Set when the day starts and after which time a student counts as
+                        <b>Late</b>. New marks use these instantly.</p>
+                    <div class="toolbar">
+                        <div class="field"><label>School start</label><input type="time" id="t-start"></div>
+                        <div class="field"><label>Late after</label><input type="time" id="t-late"></div>
+                        <button class="btn btn-primary" onclick="saveTiming()">Save timing</button>
+                    </div>
+                    <p class="msg" id="timing-msg"></p>
+                </div>
+
+                <div class="card">
+                    <h2>Manual correction</h2>
+                    <p class="desc">Mark or un-mark a student for a date (e.g. the camera missed them).
+                        A reason is required for the audit trail.</p>
+                    <div class="form-grid">
+                        <div class="field"><label>Student</label>
+                            <select id="mc-student">
+                                {% for s in students %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
+                            </select>
+                        </div>
+                        <div class="field"><label>Date</label><input type="date" id="mc-date"></div>
+                        <div class="field"><label>Status</label>
+                            <select id="mc-status">
+                                <option value="On-time">On-time</option>
+                                <option value="Late">Late</option>
+                                <option value="Absent">Absent (remove)</option>
+                            </select>
+                        </div>
+                        <div class="field"><label>Reason</label><input id="mc-reason" placeholder="e.g. camera missed"></div>
+                        <div class="field"><button class="btn btn-primary" style="width:100%" onclick="manualMark()">Apply</button></div>
+                    </div>
+                    <p class="msg" id="mc-msg"></p>
+                </div>
+
+                <div class="card">
+                    <h2>Today's attendance</h2>
+                    <p class="desc" id="att-date">—</p>
+                    <div class="table-wrap">
+                        <table>
+                            <thead><tr><th>Name</th><th>Time</th><th>Status</th><th>Note</th></tr></thead>
+                            <tbody id="today-body"><tr><td colspan="4">Loading…</td></tr></tbody>
+                        </table>
+                    </div>
+                    <div class="btn-row">
+                        <button class="btn btn-soft" onclick="loadDashboard()">↻ Refresh</button>
+                        <a class="btn btn-green" href="{{ url_for('download_attendance') }}">↓ Full attendance CSV</a>
+                        <a class="btn btn-green" href="{{ url_for('download_summary') }}">↓ Daily summary CSV</a>
+                        <button class="btn btn-danger" onclick="resetToday()">🗑 Reset today</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ---------- Reports ---------- -->
+            <section class="section" id="sec-reports">
+                <div class="card">
+                    <h2>Report builder</h2>
+                    <p class="desc">Filter attendance by student and/or date range, then export.</p>
+                    <div class="toolbar">
+                        <div class="field">
+                            <label>Student</label>
+                            <select id="r-student">
+                                <option value="">All students</option>
+                                {% for s in students %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
+                            </select>
+                        </div>
+                        <div class="field"><label>From</label><input type="date" id="r-from"></div>
+                        <div class="field"><label>To</label><input type="date" id="r-to"></div>
+                        <button class="btn btn-primary" onclick="runReport()">Generate</button>
+                        <button class="btn btn-green" onclick="downloadReport()">↓ Download CSV</button>
+                    </div>
+                    <p class="muted" id="report-count"></p>
+                    <div class="table-wrap">
+                        <table>
+                            <thead><tr><th>Name</th><th>Date</th><th>Time</th><th>Status</th></tr></thead>
+                            <tbody id="report-body"><tr><td colspan="4">Run a report to see results.</td></tr></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ---------- Gate Kiosk ---------- -->
+            <section class="section" id="sec-kiosk">
+                <div class="card">
+                    <h2>Gate kiosk</h2>
+                    <p class="desc">Open this URL on the unattended device at the gate (a separate
+                        camera). Keep the token secret — anyone with it can use the kiosk.</p>
+                    <div class="field" style="margin-bottom:14px;">
+                        <label>Public kiosk URL</label>
+                        <input type="text" id="kiosk-url" readonly onclick="this.select()">
+                    </div>
+                    <div class="toolbar">
+                        <div class="field">
+                            <label>Gate camera source (USB index or rtsp://… URL)</label>
+                            <input type="text" id="kiosk-source" placeholder="0">
+                        </div>
+                        <button class="btn btn-primary" onclick="saveSource()">Save source</button>
+                        <button class="btn btn-soft" onclick="copyKioskUrl()">📋 Copy URL</button>
+                        <button class="btn btn-danger" onclick="regenToken()">♻ Regenerate token</button>
+                    </div>
+                    <p class="msg" id="kiosk-msg"></p>
+                </div>
+            </section>
+        </div>
+    </div>
+</div>
+
+<script src="{{ url_for('static', filename='charts.js') }}"></script>
+<script>
+    // ---------- Password show/hide ----------
+    const EYE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+    const EYE_OFF = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+    function togglePw(id, btn) {
+        const inp = document.getElementById(id);
+        const reveal = inp.type === 'password';
+        inp.type = reveal ? 'text' : 'password';
+        btn.innerHTML = reveal ? EYE_OFF : EYE;
+        btn.setAttribute('aria-label', reveal ? 'Hide password' : 'Show password');
+    }
+    document.querySelectorAll('.pw-toggle').forEach(b => b.innerHTML = EYE);
+
+    // ---------- Sidebar collapse + section routing ----------
+    const layout = document.getElementById('layout');
+    if (localStorage.getItem('sidebarCollapsed') === '1') layout.classList.add('collapsed');
+    document.getElementById('toggle').addEventListener('click', () => {
+        layout.classList.toggle('collapsed');
+        localStorage.setItem('sidebarCollapsed', layout.classList.contains('collapsed') ? '1' : '0');
+    });
+
+    const titles = {dashboard:'Dashboard', students:'Students', attendance:'Attendance',
+                    reports:'Reports', kiosk:'Gate Kiosk'};
+    document.querySelectorAll('.nav-item[data-section]').forEach(btn => {
+        btn.addEventListener('click', () => showSection(btn.dataset.section));
+    });
+    function showSection(name) {
+        document.querySelectorAll('.nav-item[data-section]').forEach(b =>
+            b.classList.toggle('active', b.dataset.section === name));
+        document.querySelectorAll('.section').forEach(s =>
+            s.classList.toggle('active', s.id === 'sec-' + name));
+        document.getElementById('page-title').textContent = titles[name];
+        if (name === 'students') loadStudents();
+        if (name === 'kiosk') loadKiosk();
+        if (name === 'attendance') { loadDashboard(); loadTiming(); }
+        if (name === 'dashboard') loadDashboard();
+    }
+
+    function pillHtml(status) {
+        const cls = String(status).replace('-', '').toLowerCase();
+        return `<span class="pill ${cls}">${status}</span>`;
+    }
+
+    // ---------- Dashboard / today ----------
+    async function loadDashboard() {
+        const t = await (await fetch('/get_attendance')).json();
+        document.getElementById('s-total').textContent = t.total_students;
+        document.getElementById('s-ontime').textContent = t.on_time_count;
+        document.getElementById('s-late').textContent = t.late_count;
+        document.getElementById('s-absent').textContent = t.absent_count;
+        const rate = t.total_students ? Math.round((t.present_count / t.total_students) * 100) : 0;
+        document.getElementById('s-rate').textContent = rate + '%';
+        document.getElementById('today-date').textContent = 'Date: ' + t.date;
+        document.getElementById('att-date').textContent = 'Date: ' + t.date;
+
+        ['dash-body', 'today-body'].forEach(id => {
+            const tb = document.getElementById(id);
+            tb.innerHTML = '';
+            t.records.forEach(r => {
+                const row = tb.insertRow();
+                row.insertCell().textContent = r.Name;
+                row.insertCell().textContent = r.Time;
+                row.insertCell().innerHTML = pillHtml(r.Status);
+                row.insertCell().textContent = r.Note || '';
+            });
+        });
+
+        donutChart('today-donut', rate, {label: 'present today'});
+        document.getElementById('legend').innerHTML = chartLegend();
+        const trend = await (await fetch('/api/admin/trend?days=14')).json();
+        stackedBarChart('trend-chart', trend);
+    }
+
+    function resetToday() {
+        if (!confirm("Reset today's attendance? This cannot be undone.")) return;
+        fetch('/reset_today').then(r => r.json()).then(() => loadDashboard());
+    }
+
+    // ---------- School timing + manual correction ----------
+    async function loadTiming() {
+        const c = await (await fetch('/api/admin/school_timing')).json();
+        document.getElementById('t-start').value = c.school_start;
+        document.getElementById('t-late').value = c.late_after;
+    }
+    async function saveTiming() {
+        const body = JSON.stringify({
+            school_start: document.getElementById('t-start').value,
+            late_after: document.getElementById('t-late').value,
+        });
+        await fetch('/api/admin/school_timing', {method:'POST', headers:{'Content-Type':'application/json'}, body});
+        const m = document.getElementById('timing-msg');
+        m.className = 'msg ok'; m.textContent = 'School timing saved.';
+    }
+    async function manualMark() {
+        const body = JSON.stringify({
+            name: document.getElementById('mc-student').value,
+            date: document.getElementById('mc-date').value,
+            status: document.getElementById('mc-status').value,
+            reason: document.getElementById('mc-reason').value.trim(),
+        });
+        const res = await fetch('/api/admin/manual_mark', {method:'POST', headers:{'Content-Type':'application/json'}, body});
+        const data = await res.json();
+        const m = document.getElementById('mc-msg');
+        m.className = 'msg ' + (res.ok ? 'ok' : 'err');
+        m.textContent = data.message;
+        if (res.ok) { document.getElementById('mc-reason').value = ''; loadDashboard(); }
+    }
+
+    // ---------- Students ----------
+    async function loadStudents() {
+        const rows = await (await fetch('/api/admin/students')).json();
+        const tb = document.getElementById('students-body');
+        tb.innerHTML = rows.length ? '' : '<tr><td colspan="8">No students yet. Add one above.</td></tr>';
+        rows.forEach(s => {
+            const row = tb.insertRow();
+            row.insertCell().textContent = s.name;
+            row.insertCell().textContent = s.username;
+            row.insertCell().innerHTML = s.face_enrolled
+                ? '<span class="tag yes">enrolled</span>' : '<span class="tag no">no face</span>';
+            row.insertCell().textContent = s.present_days;
+            row.insertCell().textContent = s.absent_days;
+            row.insertCell().textContent = s.percentage + '%';
+            row.insertCell().textContent = s.last_seen;
+            const act = row.insertCell();
+            act.innerHTML =
+                `<button class="btn btn-soft btn-sm" onclick="resetPwd('${s.username}')">Reset pw</button>
+                 <button class="btn btn-danger btn-sm" onclick="removeStudent('${s.username}','${s.name}')">Remove</button>`;
+        });
+    }
+
+    async function addStudent() {
+        const name = document.getElementById('add-name').value.trim();
+        const username = document.getElementById('add-username').value.trim();
+        const password = document.getElementById('add-password').value.trim();
+        const msg = document.getElementById('add-msg');
+        const res = await fetch('/api/admin/add_student', {
+            method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({name, username, password}),
+        });
+        const data = await res.json();
+        msg.className = 'msg ' + (res.ok ? 'ok' : 'err');
+        msg.textContent = data.message + (res.ok && !data.face_enrolled
+            ? ' (No matching face yet — enrol & retrain to enable auto-recognition.)' : '');
+        if (res.ok) {
+            ['add-name','add-username','add-password'].forEach(i => document.getElementById(i).value = '');
+            loadStudents();
+        }
+    }
+
+    async function resetPwd(username) {
+        const pw = prompt('New password for ' + username + ' (min 4 chars):');
+        if (!pw) return;
+        const res = await fetch('/api/admin/reset_password', {
+            method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({username, password: pw}),
+        });
+        const data = await res.json();
+        alert(data.message);
+    }
+
+    async function removeStudent(username, name) {
+        if (!confirm(`Remove ${name}'s account (${username})? This only deletes the login, not their past records.`)) return;
+        const res = await fetch('/api/admin/delete_student', {
+            method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({username}),
+        });
+        const data = await res.json();
+        if (res.ok) loadStudents(); else alert(data.message);
+    }
+
+    // ---------- Reports ----------
+    function reportQuery() {
+        const p = new URLSearchParams();
+        const s = document.getElementById('r-student').value;
+        const f = document.getElementById('r-from').value;
+        const t = document.getElementById('r-to').value;
+        if (s) p.set('student', s); if (f) p.set('from', f); if (t) p.set('to', t);
+        return p.toString();
+    }
+    async function runReport() {
+        const data = await (await fetch('/api/admin/report?' + reportQuery())).json();
+        document.getElementById('report-count').textContent = `${data.count} record(s) found.`;
+        const rb = document.getElementById('report-body');
+        rb.innerHTML = '';
+        if (!data.records.length) { rb.innerHTML = '<tr><td colspan="4">No records match.</td></tr>'; return; }
+        data.records.forEach(r => {
+            const row = rb.insertRow();
+            row.insertCell().textContent = r.Name;
+            row.insertCell().textContent = r.Date;
+            row.insertCell().textContent = r.Time;
+            row.insertCell().innerHTML = `<span class="pill ${String(r.Status).toLowerCase()}">${r.Status}</span>`;
+        });
+    }
+    function downloadReport() { window.location.href = '/api/admin/report.csv?' + reportQuery(); }
+
+    // ---------- Gate kiosk ----------
+    async function loadKiosk() {
+        const c = await (await fetch('/api/admin/kiosk_config')).json();
+        document.getElementById('kiosk-url').value = c.kiosk_url;
+        document.getElementById('kiosk-source').value = c.camera_source;
+    }
+    function kioskMsg(m, ok=true) {
+        const el = document.getElementById('kiosk-msg');
+        el.className = 'msg ' + (ok ? 'ok' : 'err'); el.textContent = m;
+    }
+    function copyKioskUrl() {
+        const el = document.getElementById('kiosk-url'); el.select();
+        navigator.clipboard.writeText(el.value)
+            .then(() => kioskMsg('URL copied to clipboard.'))
+            .catch(() => kioskMsg('Select the URL and copy manually.', false));
+    }
+    async function saveSource() {
+        const src = document.getElementById('kiosk-source').value;
+        await fetch('/api/admin/kiosk_config', {
+            method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({camera_source: src}),
+        });
+        kioskMsg('Camera source saved. Reopen the kiosk page to use the new camera.');
+        loadKiosk();
+    }
+    async function regenToken() {
+        if (!confirm('Regenerate the token? The old kiosk URL will stop working.')) return;
+        const c = await (await fetch('/api/admin/kiosk_config', {
+            method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({regenerate: true}),
+        })).json();
+        document.getElementById('kiosk-url').value = c.kiosk_url;
+        kioskMsg('New token generated — update the gate device with the new URL.');
+    }
+
+    // ---------- Initial load + light polling of the dashboard ----------
+    document.getElementById('mc-date').value = new Date().toISOString().slice(0, 10);
+    loadDashboard();
+    setInterval(() => {
+        const active = document.querySelector('.section.active').id;
+        if (active === 'sec-dashboard' || active === 'sec-attendance') loadDashboard();
+    }, 6000);
+</script>
+</body>
+</html>

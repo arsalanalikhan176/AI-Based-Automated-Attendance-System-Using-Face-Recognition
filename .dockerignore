@@ -1,0 +1,21 @@
+# Keep the image small and avoid shipping local state
+__pycache__/
+*.pyc
+.venv/
+venv/
+.git/
+.gitignore
+
+# Local runtime data — should come from a mounted volume, not the image
+*.db
+data/
+
+# Legacy / local-only artifacts
+attendance.csv
+daily_summary.csv
+users.json
+
+# OS / editor noise
+.DS_Store
+.vscode/
+.idea/

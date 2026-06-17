@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Face Recognition Attendance System</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        
+        h1 {
+            text-align: center;
+            color: white;
+            margin-bottom: 30px;
+            font-size: 2.5em;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+        
+        .main-content {
+            display: grid;
+            grid-template-columns: 1fr 400px;
+            gap: 20px;
+        }
+        
+        .video-section {
+            background: white;
+            border-radius: 15px;
+            padding: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+        
+        .video-section h2 {
+            color: #333;
+            margin-bottom: 15px;
+        }
+        
+        .video-container {
+            background: #000;
+            border-radius: 10px;
+            overflow: hidden;
+            margin-bottom: 15px;
+        }
+        
+        .video-container img {
+            width: 100%;
+            height: auto;
+            display: block;
+        }
+        
+        .status {
+            padding: 10px;
+            background: #f0f0f0;
+            border-radius: 5px;
+            text-align: center;
+            font-weight: bold;
+        }
+        
+        .attendance-section {
+            background: white;
+            border-radius: 15px;
+            padding: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+        
+        .attendance-section h2 {
+            color: #333;
+            margin-bottom: 15px;
+        }
+        
+        .attendance-list {
+            max-height: 500px;
+            overflow-y: auto;
+        }
+        
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        
+        th, td {
+            padding: 10px;
+            text-align: left;
+            border-bottom: 1px solid #ddd;
+        }
+        
+        th {
+            background: #667eea;
+            color: white;
+            position: sticky;
+            top: 0;
+        }
+        
+        tr:hover {
+            background: #f5f5f5;
+        }
+        
+        .button-group {
+            margin-top: 20px;
+            display: flex;
+            gap: 10px;
+        }
+        
+        button {
+            flex: 1;
+            padding: 10px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: transform 0.2s;
+        }
+        
+        button:hover {
+            transform: translateY(-2px);
+        }
+        
+        .btn-download {
+            background: #4CAF50;
+            color: white;
+        }
+        
+        .btn-reset {
+            background: #f44336;
+            color: white;
+        }
+        
+        .btn-refresh {
+            background: #2196F3;
+            color: white;
+        }
+        
+        .stats {
+            margin-top: 20px;
+            padding: 10px;
+            background: #e3f2fd;
+            border-radius: 5px;
+            text-align: center;
+        }
+        
+        @media (max-width: 768px) {
+            .main-content {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎓 Face Recognition Attendance System</h1>
+        
+        <div class="main-content">
+            <div class="video-section">
+                <h2>📹 Live Camera Feed</h2>
+                <div class="video-container">
+                    <img src="{{ url_for('video_feed') }}" alt="Video Feed" id="video-feed">
+                </div>
+                <div class="status" id="status">
+                    System Ready - Looking for faces...
+                </div>
+            </div>
+            
+            <div class="attendance-section">
+                <h2>📋 Today's Attendance</h2>
+                <div class="attendance-list">
+                    <table id="attendance-table">
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>Time</th>
+                            </tr>
+                        </thead>
+                        <tbody id="attendance-body">
+                            <tr>
+                                <td colspan="2">Loading...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                
+                <div class="stats" id="stats">
+                    Total Present: 0
+                </div>
+                
+                <div class="button-group">
+                    <button class="btn-refresh" onclick="refreshAttendance()">🔄 Refresh</button>
+                    <button class="btn-download" onclick="downloadAttendance()">📥 Download CSV</button>
+                    <button class="btn-reset" onclick="resetAttendance()">🗑️ Reset Today</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // Refresh attendance every 3 seconds
+        function refreshAttendance() {
+            fetch('/get_attendance')
+                .then(response => response.json())
+                .then(data => {
+                    const tbody = document.getElementById('attendance-body');
+                    tbody.innerHTML = '';
+                    
+                    if (data.length === 0) {
+                        tbody.innerHTML = '<tr><td colspan="2">No attendance recorded yet</td></tr>';
+                        document.getElementById('stats').innerHTML = 'Total Present: 0';
+                    } else {
+                        data.forEach(record => {
+                            const row = tbody.insertRow();
+                            row.insertCell(0).textContent = record.Name;
+                            row.insertCell(1).textContent = record.Time;
+                        });
+                        document.getElementById('stats').innerHTML = `Total Present: ${data.length}`;
+                    }
+                })
+                .catch(error => console.error('Error:', error));
+        }
+        
+        function downloadAttendance() {
+            window.location.href = '/download_attendance';
+        }
+        
+        function resetAttendance() {
+            if (confirm('Are you sure you want to reset today\'s attendance? This cannot be undone.')) {
+                fetch('/reset_today')
+                    .then(response => response.json())
+                    .then(data => {
+                        if (data.status === 'success') {
+                            refreshAttendance();
+                            alert('Today\'s attendance has been reset');
+                        }
+                    })
+                    .catch(error => console.error('Error:', error));
+            }
+        }
+        
+        // Update status message periodically
+        setInterval(() => {
+            const statusDiv = document.getElementById('status');
+            const now = new Date();
+            statusDiv.innerHTML = `🟢 System Active - ${now.toLocaleTimeString()}`;
+        }, 1000);
+        
+        // Initial load
+        refreshAttendance();
+        
+        // Auto-refresh every 5 seconds
+        setInterval(refreshAttendance, 5000);
+    </script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+Flask>=2.0
+pandas
+numpy
+Pillow
+# OpenCV with the contrib "face" module (LBPH recognizer). If you only have
+# opencv-python installed, the web app still runs but live recognition is disabled.
+opencv-contrib-python
+# Werkzeug ships with Flask and provides the password hashing used in auth.py
+Werkzeug>=2.0
+# Database layer (SQLite now; same code targets MySQL later)
+SQLAlchemy>=2.0
+# Uncomment to use a MySQL backend (set DB_BACKEND=mysql + DB_* env vars):
+# PyMySQL
+# Only needed on the gate edge device to run gate_client.py
+requests

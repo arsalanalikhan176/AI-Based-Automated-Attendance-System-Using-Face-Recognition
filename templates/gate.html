@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ location }} · Attendance Kiosk</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <style>
+        .gate-header { text-align:center; color:#fff; padding:18px 0 4px; }
+        .gate-header h1 { font-size:2.2em; text-shadow:1px 1px 3px rgba(0,0,0,.3); }
+        .welcome {
+            font-size:1.6em; font-weight:800; text-align:center;
+            padding:22px; border-radius:14px; margin-bottom:20px;
+            background:linear-gradient(135deg,#43a047,#2e7d32); color:#fff;
+            min-height:42px; transition:opacity .3s;
+        }
+        .welcome.idle { background:rgba(255,255,255,.15); }
+    </style>
+</head>
+<body>
+    <div class="gate-header">
+        <h1>🚪 {{ location }}</h1>
+        <p class="subtitle" style="margin:0;">Face the camera to mark your attendance</p>
+    </div>
+
+    <div class="container">
+        <div id="welcome" class="welcome idle">Welcome! Please look at the camera…</div>
+
+        <div class="grid grid-2">
+            <div class="card">
+                <h2>Camera</h2>
+                {% if recognition_available %}
+                    <div class="video-container">
+                        <img src="{{ url_for('gate_feed', token=token) }}" alt="Gate camera">
+                    </div>
+                    <div class="notice" id="clock" style="margin-top:14px;background:#e3f2fd;color:#0d47a1;"></div>
+                {% else %}
+                    <div class="notice">⚠️ Live recognition is unavailable on this server
+                        ({{ recognition_error }}).<br>
+                        For a remote gate, run <code>gate_client.py</code> on the gate device instead.</div>
+                {% endif %}
+            </div>
+
+            <div class="card">
+                <h2>✅ Marked Present Today</h2>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>Name</th><th>Time</th></tr></thead>
+                        <tbody id="present-body"><tr><td colspan="2">No one yet today.</td></tr></tbody>
+                    </table>
+                </div>
+                <p class="muted" id="count" style="margin-top:12px;"></p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const TOKEN = {{ token | tojson }};
+        let lastTop = null;
+
+        async function refresh() {
+            try {
+                const r = await fetch('/api/kiosk/recent?token=' + encodeURIComponent(TOKEN));
+                const data = await r.json();
+                const tb = document.getElementById('present-body');
+                tb.innerHTML = data.records.length ? '' : '<tr><td colspan="2">No one yet today.</td></tr>';
+                data.records.forEach(rec => {
+                    const row = tb.insertRow();
+                    row.insertCell().textContent = rec.Name;
+                    row.insertCell().textContent = rec.Time;
+                });
+                document.getElementById('count').textContent =
+                    `${data.present_count} of ${data.total_students} present today.`;
+
+                // Greet the most recently marked student
+                const w = document.getElementById('welcome');
+                if (data.records.length) {
+                    const top = data.records[0];
+                    const key = top.Name + top.Time;
+                    if (key !== lastTop) {
+                        lastTop = key;
+                        w.className = 'welcome';
+                        w.textContent = `✅ Welcome ${top.Name}! You are marked present at ${top.Time}.`;
+                    }
+                } else {
+                    w.className = 'welcome idle';
+                    w.textContent = 'Welcome! Please look at the camera…';
+                }
+            } catch (e) { /* ignore transient errors */ }
+        }
+        function tick() {
+            const c = document.getElementById('clock');
+            if (c) c.textContent = '🟢 ' + new Date().toLocaleString();
+        }
+        setInterval(tick, 1000); tick();
+        setInterval(refresh, 3000); refresh();
+    </script>
+</body>
+</html>
