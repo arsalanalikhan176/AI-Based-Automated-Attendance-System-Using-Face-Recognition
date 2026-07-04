@@ -21,6 +21,7 @@ import os
 import re
 import sys
 import hmac
+import base64
 import pickle
 
 # Console may be cp1252 on Windows; emoji in log/print lines would otherwise crash
@@ -61,28 +62,46 @@ def kiosk_token_required(view):
 # --------------------------------------------------------------------------- #
 # Model / recognition loading (degrades gracefully)
 # --------------------------------------------------------------------------- #
-RECOGNITION_AVAILABLE = True
+RECOGNITION_AVAILABLE = False   # a trained model is loaded and ready to recognise
+CV2_AVAILABLE = False           # OpenCV imported (needed for enrollment/retrain)
 RECOGNITION_ERROR = None
 recognizer = None
 detector = None
 labels = {}
 
+# Stage 1: import OpenCV + the face detector. This is all we need for in-browser
+# enrollment and (re)training, even before any model exists.
 try:
     import cv2
     import numpy as np
 
-    recognizer = cv2.face.LBPHFaceRecognizer_create()
-    recognizer.read(os.path.join(BASE_DIR, "trainer/trainer.yml"))
     detector = cv2.CascadeClassifier(
         cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
     )
-    with open(os.path.join(BASE_DIR, "labels.pickle"), "rb") as f:
-        raw_labels = pickle.load(f)
-        labels = {v: k for k, v in raw_labels.items()}
+    CV2_AVAILABLE = True
 except Exception as e:  # noqa: BLE001 - we want the app to run regardless
-    RECOGNITION_AVAILABLE = False
     RECOGNITION_ERROR = str(e)
-    print(f"[WARN] Face recognition disabled: {e}")
+    print(f"[WARN] OpenCV unavailable — face features disabled: {e}")
+
+# Stage 2: load the trained model if it exists. Missing model is fine — the admin
+# can enroll faces and retrain from the browser to create it.
+if CV2_AVAILABLE:
+    try:
+        recognizer = cv2.face.LBPHFaceRecognizer_create()
+        # Root path — train.py / in-app retrain write trainer.yml and labels.pickle
+        # here together, so the model and the id->name map always stay in sync.
+        recognizer.read(os.path.join(BASE_DIR, "trainer.yml"))
+        with open(os.path.join(BASE_DIR, "labels.pickle"), "rb") as f:
+            raw_labels = pickle.load(f)
+            labels = {v: k for k, v in raw_labels.items()}
+        RECOGNITION_AVAILABLE = True
+    except Exception as e:  # noqa: BLE001
+        RECOGNITION_ERROR = str(e)
+        print(f"[WARN] No trained model yet — enroll faces and retrain to create one: {e}")
+
+# LBPH match cutoff (distance; lower = stricter). Faces with a worse score than
+# this are labelled "Unknown". Tune with the FACE_CONF_THRESHOLD env var.
+CONF_THRESHOLD = float(os.environ.get("FACE_CONF_THRESHOLD", 50))
 
 
 def get_all_students():
@@ -260,19 +279,18 @@ def generate_frames(source=0):
             gray, scaleFactor=1.1, minNeighbors=5, minSize=(100, 100)
         )
         for (x, y, w, h) in faces:
-            roi_gray = gray[y:y + h, x:x + w]
-            id_, conf = recognizer.predict(roi_gray)
-            
-            
-            if conf < 60:
+            # Same normalisation as training, otherwise the live face won't match.
+            id_, conf = recognizer.predict(preprocess_face(gray[y:y + h, x:x + w]))
+
+            # LBPH conf is a DISTANCE: lower = better match. Accept only confident
+            # matches; anything above the threshold is treated as Unknown.
+            if conf < CONF_THRESHOLD:
                 base_name = labels.get(id_, "Unknown")
-                
-                display_name = f"{base_name} ({round(100 - conf)}%)"
+                display_name = f"{base_name} ({round(conf)})"
                 mark_attendance(base_name)
                 color = (0, 255, 0) # Green for match
             else:
-                
-                display_name = "Unknown"
+                display_name = f"Unknown ({round(conf)})"
                 color = (0, 0, 255) # Red for unknown
 
             cv2.rectangle(frame, (x, y), (x + w, y + h), color, 2)
@@ -285,6 +303,86 @@ def generate_frames(source=0):
         yield (b"--frame\r\nContent-Type: image/jpeg\r\n\r\n" + buffer.tobytes() + b"\r\n")
 
     cap.release()
+
+
+# --------------------------------------------------------------------------- #
+# Face enrollment + in-process (re)training
+# --------------------------------------------------------------------------- #
+FACE_SIZE = (200, 200)
+
+
+def preprocess_face(gray_roi):
+    """Normalise a grayscale face crop: equalise lighting + fixed size.
+
+    The SAME steps are used for training and for live prediction so the data
+    matches. Used by generate_frames(), the trainer and the enrollment check.
+    """
+    return cv2.resize(cv2.equalizeHist(gray_roi), FACE_SIZE)
+
+
+def detect_largest_face(gray):
+    """Return the biggest detected face box (x, y, w, h) or None."""
+    faces = detector.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5,
+                                      minSize=(100, 100))
+    if len(faces) == 0:
+        return None
+    return max(faces, key=lambda b: b[2] * b[3])
+
+
+def train_from_dataset():
+    """Rebuild the LBPH model from dataset/ and hot-reload it into the app.
+
+    Returns a summary dict. No server restart needed — the global recognizer,
+    label map and enrolled-name set are swapped in place.
+    """
+    global recognizer, labels, ENROLLED_NAMES, RECOGNITION_AVAILABLE, RECOGNITION_ERROR
+
+    dataset_dir = os.path.join(BASE_DIR, "dataset")
+    samples, ids, label_ids, current_id = [], [], {}, 0
+    per_person = {}
+
+    for root, _dirs, files in os.walk(dataset_dir):
+        for fn in files:
+            if not fn.lower().endswith((".png", ".jpg", ".jpeg")):
+                continue
+            label = os.path.basename(root)
+            gray = cv2.imread(os.path.join(root, fn), cv2.IMREAD_GRAYSCALE)
+            if gray is None:
+                continue
+            box = detect_largest_face(gray)
+            if box is None:
+                continue
+            if label not in label_ids:
+                label_ids[label] = current_id
+                current_id += 1
+            x, y, w, h = box
+            samples.append(preprocess_face(gray[y:y + h, x:x + w]))
+            ids.append(label_ids[label])
+            per_person[label] = per_person.get(label, 0) + 1
+
+    if not samples:
+        return {"status": "error",
+                "message": "No faces found in the dataset. Capture photos first."}
+
+    model = cv2.face.LBPHFaceRecognizer_create()
+    model.train(samples, np.array(ids))
+    model.write(os.path.join(BASE_DIR, "trainer.yml"))
+    with open(os.path.join(BASE_DIR, "labels.pickle"), "wb") as f:
+        pickle.dump(label_ids, f)
+
+    # Hot-swap the live model.
+    recognizer = model
+    labels = {v: k for k, v in label_ids.items()}
+    ENROLLED_NAMES = set(labels.values())
+    RECOGNITION_AVAILABLE = True
+    RECOGNITION_ERROR = None
+
+    return {"status": "ok",
+            "students": sorted(label_ids.keys()),
+            "samples": len(samples),
+            "per_person": per_person,
+            "message": f"Trained on {len(label_ids)} people "
+                       f"({len(samples)} face samples). Recognition updated."}
 
 
 # --------------------------------------------------------------------------- #
@@ -434,13 +532,17 @@ def api_kiosk_recent():
     """Today's present list (most recent first) for the public kiosk display."""
     today = datetime.now().strftime("%Y-%m-%d")
     df = read_attendance()
-    present = df[(df["Date"] == today) & (df["Status"] == "Present")]
+    # Any row for today means the student attended (status is On-time/Late, or
+    # legacy "Present"); absent students simply have no row.
+    present = df[(df["Date"] == today) & (df["Status"] != "Absent")]
     present = present.sort_values("Time", ascending=False)
+    records = present[["Name", "Time", "Status"]].copy()
+    records["Status"] = records["Status"].replace("Present", "On-time")
     return jsonify({
         "date": today,
         "present_count": len(present),
         "total_students": len(roster()),
-        "records": present[["Name", "Time"]].to_dict("records"),
+        "records": records.to_dict("records"),
     })
 
 
@@ -565,6 +667,80 @@ def api_add_student():
         "face_enrolled": name in ENROLLED_NAMES,
         "dataset_folder": folder,
     })
+
+
+@app.route("/api/admin/enroll_capture", methods=["POST"])
+@auth.role_required("admin")
+def api_enroll_capture():
+    """Save one webcam frame (sent as a data URL) into the student's face folder.
+
+    Only frames with a detectable face are kept. The folder is named after the
+    student's account NAME so the trained label matches what attendance records.
+    """
+    if not CV2_AVAILABLE:
+        return jsonify({"status": "error",
+                        "message": "OpenCV is not available on the server."}), 503
+
+    data = request.json or {}
+    username = (data.get("username") or "").strip()
+    image = data.get("image") or ""
+
+    profile = auth.get_profile(username)
+    if not profile or profile["role"] != "student":
+        return jsonify({"status": "error", "message": "No such student."}), 404
+
+    # Decode the data URL ("data:image/jpeg;base64,....").
+    try:
+        b64 = image.split(",", 1)[1] if "," in image else image
+        raw = base64.b64decode(b64)
+        arr = np.frombuffer(raw, np.uint8)
+        bgr = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+        if bgr is None:
+            raise ValueError("could not decode image")
+    except Exception:  # noqa: BLE001
+        return jsonify({"status": "error", "message": "Invalid image data."}), 400
+
+    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+    box = detect_largest_face(gray)
+
+    folder_rel = create_dataset_folder(profile["name"])
+    folder_abs = os.path.join(BASE_DIR, folder_rel)
+    existing = [f for f in os.listdir(folder_abs)
+                if f.lower().endswith((".jpg", ".jpeg", ".png"))]
+
+    if box is None:
+        return jsonify({"status": "ok", "face": False, "saved_total": len(existing),
+                        "message": "No face detected in this frame."})
+
+    idx = len(existing) + 1
+    cv2.imwrite(os.path.join(folder_abs, f"{idx:03d}.jpg"), bgr)
+    return jsonify({"status": "ok", "face": True, "saved_total": idx,
+                    "folder": folder_rel})
+
+
+@app.route("/api/admin/enroll_count")
+@auth.role_required("admin")
+def api_enroll_count():
+    """How many face photos a student already has on disk."""
+    username = (request.args.get("username") or "").strip()
+    profile = auth.get_profile(username)
+    if not profile:
+        return jsonify({"count": 0})
+    folder_abs = os.path.join(BASE_DIR, create_dataset_folder(profile["name"]))
+    count = len([f for f in os.listdir(folder_abs)
+                 if f.lower().endswith((".jpg", ".jpeg", ".png"))])
+    return jsonify({"count": count, "enrolled": profile["name"] in ENROLLED_NAMES})
+
+
+@app.route("/api/admin/retrain", methods=["POST"])
+@auth.role_required("admin")
+def api_retrain():
+    """Rebuild and hot-reload the recognition model from the dataset folders."""
+    if not CV2_AVAILABLE:
+        return jsonify({"status": "error",
+                        "message": "OpenCV is not available on the server."}), 503
+    result = train_from_dataset()
+    return jsonify(result), (200 if result["status"] == "ok" else 400)
 
 
 @app.route("/api/admin/reset_password", methods=["POST"])

@@ -21,6 +21,10 @@ users.json
 .env
 *.env
 
+# --- Node (only used to generate the thesis .docx) ---
+node_modules/
+package-lock.json
+
 # --- Python ---
 __pycache__/
 *.py[cod]

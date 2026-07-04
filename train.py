@@ -2,14 +2,19 @@ import cv2
 import numpy as np
 from PIL import Image
 import os
+import sys
 import pickle
+
+# Windows consoles default to cp1252 and choke on emoji in print(); force UTF-8.
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
 
 # Aapke main dataset folder ka path jahan Areeb, Arslan etc. ke folders hain
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 dataset_path = os.path.join(BASE_DIR, 'dataset')
-
-# Trainer folder banayega agar nahi hai
-os.makedirs('trainer', exist_ok=True)
 
 recognizer = cv2.face.LBPHFaceRecognizer_create()
 detector = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
@@ -45,19 +50,27 @@ for root, dirs, files in os.walk(dataset_path):
             faces = detector.detectMultiScale(img_numpy, scaleFactor=1.1, minNeighbors=5)
             
             for (x, y, w, h) in faces:
-                faceSamples.append(img_numpy[y:y+h, x:x+w])
+                roi = img_numpy[y:y+h, x:x+w]
+                # Normalise lighting + size so the model generalises to the live
+                # camera. The SAME steps must run in main.py before predict().
+                roi = cv2.equalizeHist(roi)
+                roi = cv2.resize(roi, (200, 200))
+                faceSamples.append(roi)
                 ids.append(id_)
 
 if len(faceSamples) == 0:
     print("\n[ERROR] No faces found in the dataset. Please check your images and try again.")
 else:
-    # 1. Model train karke trainer.yml save karein
+    # 1. Model train karke trainer.yml save karein (root path — main.py yahi se padhta hai)
+    trainer_path = os.path.join(BASE_DIR, 'trainer.yml')
     recognizer.train(faceSamples, np.array(ids))
-    recognizer.write('trainer/trainer.yml')
-    print(f"\n✅ [SUCCESS] {len(label_ids)} students model trained successfully and 'trainer/trainer.yml' file created.")
+    recognizer.write(trainer_path)
+    print(f"\n✅ [SUCCESS] {len(label_ids)} students model trained and '{trainer_path}' file created.")
 
-    # 2. main.py ke liye labels.pickle file save karein
-    with open("labels.pickle", "wb") as f:
+    # 2. main.py ke liye labels.pickle file save karein (same run => model & labels match)
+    labels_path = os.path.join(BASE_DIR, 'labels.pickle')
+    with open(labels_path, "wb") as f:
         pickle.dump(label_ids, f)
-    print("✅ [SUCCESS] 'labels.pickle' file created successfully with student IDs.")
+    print(f"✅ [SUCCESS] '{labels_path}' file created successfully with student IDs.")
+    print(f"   Label mapping: {label_ids}")
 

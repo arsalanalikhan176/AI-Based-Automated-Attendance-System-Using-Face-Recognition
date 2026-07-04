@@ -54,12 +54,13 @@
             try {
                 const data = await (await fetch('/get_attendance')).json();
                 const tb = document.getElementById('present-body');
-                const present = data.records.filter(r => r.Status === 'Present');
+                // Anyone not "Absent" has been marked (On-time or Late).
+                const present = data.records.filter(r => r.Status !== 'Absent');
                 tb.innerHTML = present.length ? '' : '<tr><td colspan="2">No one marked yet today.</td></tr>';
                 present.forEach(r => {
                     const row = tb.insertRow();
                     row.insertCell().textContent = r.Name;
-                    row.insertCell().textContent = r.Time;
+                    row.insertCell().textContent = r.Time + '  (' + r.Status + ')';
                 });
                 document.getElementById('count').textContent =
                     `${data.present_count} of ${data.total_students} present today.`;

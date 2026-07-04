@@ -25,6 +25,8 @@ switch to MySQL with a couple of environment variables — no code changes.
 - **One mark per student per day** (no duplicates).
 - **Manual correction** — admin can mark / un-mark a student for any date, with a
   **required reason** stored on the record (for missed-by-camera cases).
+- **In-browser face enrollment** — capture a student's photos from the webcam and
+  **retrain with one click**, right from the Students screen (model hot-reloads, no restart).
 
 ### Student self-service
 - Personalized "you're **on-time / late / not yet marked** today" banner.
@@ -190,19 +192,25 @@ managed at runtime from the **Admin dashboard**.
 
 ## 👥 Adding students & enrolling faces
 
-1. In the **Admin → Students** page, click **Add student** (name, username, password,
-   optional email/phone). This also creates a `dataset/<username>/` folder for their photos.
-2. Put several clear, front-facing photos of the person in that folder
-   (`dataset/<name>/001.jpg`, `002.jpg`, …). Use `rename_images.py` to tidy filenames.
-3. Re-train the model and restart the app:
-   ```bash
-   python train.py
-   python main.py
-   ```
-4. The student logs in with their assigned password and is asked to set a new one.
+### Easiest: in-browser enrollment (no terminal)
+1. In **Admin → Students**, click **Add student** (name, username, password, optional
+   email/phone).
+2. Click **📷 Enroll face** on that student's row. Allow the webcam, click **Capture**,
+   and slowly turn your head / change expression while it grabs photos (only frames with a
+   detected face are saved into `dataset/<Name>/`).
+3. Click **💾 Save & Retrain** (or the **🧠 Retrain model** button). The model rebuilds and
+   **hot-reloads instantly — no restart needed**.
+
+> The browser webcam needs a secure origin: it works on **`http://127.0.0.1:5000`** (the
+> admin's own machine) or over **HTTPS**. Plain `http://<lan-ip>` is blocked by browsers.
+
+### Manual alternative (terminal)
+1. Put clear, front-facing photos in `dataset/<Name>/` (`001.jpg`, …) — or use
+   `python capture_faces.py --name <Name> --count 60`.
+2. Run `python train.py`, then restart the app.
 
 > The folder/label name must match the student's **Name** so recognition links to the
-> right account. Keeping username = name is the simplest convention.
+> right account — the in-browser enrollment handles this automatically.
 
 ---
 

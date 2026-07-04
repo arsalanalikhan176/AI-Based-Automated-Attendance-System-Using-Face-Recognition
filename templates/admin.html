@@ -126,7 +126,13 @@
 
                 <div class="card">
                     <h2>Student directory</h2>
-                    <p class="desc">All student accounts and their attendance figures.</p>
+                    <p class="desc">All student accounts and their attendance figures.
+                        Use <b>Enroll face</b> to capture photos from the webcam, then
+                        <b>Retrain</b> to update recognition.</p>
+                    <div class="btn-row" style="margin-bottom:14px">
+                        <button class="btn btn-primary" onclick="retrainModel(this)">🧠 Retrain model</button>
+                    </div>
+                    <p class="msg" id="retrain-msg"></p>
                     <div class="table-wrap">
                         <table>
                             <thead><tr>
@@ -245,6 +251,26 @@
                     <p class="msg" id="kiosk-msg"></p>
                 </div>
             </section>
+        </div>
+    </div>
+</div>
+
+<!-- In-browser face enrollment modal -->
+<div class="modal-overlay" id="enroll-modal">
+    <div class="modal-card">
+        <h2 id="enroll-title">Enroll face</h2>
+        <p class="desc">Look at the camera and slowly turn your head left/right/up/down,
+            with and without a smile. Only frames where a face is detected are saved.</p>
+        <div class="enroll-video-wrap">
+            <video id="enroll-video" autoplay playsinline muted></video>
+        </div>
+        <canvas id="enroll-canvas" style="display:none"></canvas>
+        <div class="progress"><div class="progress-bar" id="enroll-bar"></div></div>
+        <p class="msg" id="enroll-status">Starting camera…</p>
+        <div class="btn-row">
+            <button class="btn btn-primary" id="enroll-start" onclick="startCapture()">● Capture</button>
+            <button class="btn btn-green" onclick="finishEnroll()">💾 Save &amp; Retrain</button>
+            <button class="btn btn-soft" onclick="closeEnroll()">Close</button>
         </div>
     </div>
 </div>
@@ -375,7 +401,8 @@
             row.insertCell().textContent = s.last_seen;
             const act = row.insertCell();
             act.innerHTML =
-                `<button class="btn btn-soft btn-sm" onclick="resetPwd('${s.username}')">Reset pw</button>
+                `<button class="btn btn-primary btn-sm" onclick="openEnroll('${s.username}','${s.name}')">📷 Enroll face</button>
+                 <button class="btn btn-soft btn-sm" onclick="resetPwd('${s.username}')">Reset pw</button>
                  <button class="btn btn-danger btn-sm" onclick="removeStudent('${s.username}','${s.name}')">Remove</button>`;
         });
     }
@@ -418,6 +445,97 @@
         });
         const data = await res.json();
         if (res.ok) loadStudents(); else alert(data.message);
+    }
+
+    async function retrainModel(btn) {
+        const msg = document.getElementById('retrain-msg');
+        if (btn) { btn.disabled = true; btn.textContent = '🧠 Retraining…'; }
+        msg.className = 'msg'; msg.textContent = 'Training the model from captured photos…';
+        try {
+            const res = await fetch('/api/admin/retrain', {method: 'POST'});
+            const data = await res.json();
+            msg.className = 'msg ' + (res.ok ? 'ok' : 'err');
+            msg.textContent = data.message;
+            if (res.ok) loadStudents();
+        } finally {
+            if (btn) { btn.disabled = false; btn.textContent = '🧠 Retrain model'; }
+        }
+    }
+
+    // ---------- In-browser face enrollment ----------
+    let enrollStream = null, enrollActive = false, enrollUser = null, enrollSaved = 0;
+    const ENROLL_TARGET = 40;
+
+    async function openEnroll(username, name) {
+        enrollUser = username; enrollActive = false;
+        document.getElementById('enroll-title').textContent = 'Enroll face — ' + name;
+        document.getElementById('enroll-status').textContent = 'Starting camera…';
+        document.getElementById('enroll-bar').style.width = '0%';
+        document.getElementById('enroll-modal').style.display = 'flex';
+        const startBtn = document.getElementById('enroll-start');
+        startBtn.disabled = true;
+        try {
+            enrollStream = await navigator.mediaDevices.getUserMedia({video: {width: 640, height: 480}});
+            document.getElementById('enroll-video').srcObject = enrollStream;
+            const cur = await (await fetch('/api/admin/enroll_count?username=' + encodeURIComponent(username))).json();
+            enrollSaved = cur.count || 0;
+            document.getElementById('enroll-status').textContent =
+                `Ready. ${enrollSaved} photo(s) already saved. Click “Capture” and slowly move your head.`;
+            startBtn.disabled = false;
+        } catch (e) {
+            document.getElementById('enroll-status').textContent =
+                'Could not access the webcam. Use this on the machine with the camera, over http://127.0.0.1:5000 or HTTPS. (' + e.message + ')';
+        }
+    }
+
+    function grabFrame() {
+        const v = document.getElementById('enroll-video');
+        const cv = document.getElementById('enroll-canvas');
+        cv.width = v.videoWidth || 640; cv.height = v.videoHeight || 480;
+        cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height);
+        return cv.toDataURL('image/jpeg', 0.85);
+    }
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+    async function startCapture() {
+        if (enrollActive) return;
+        enrollActive = true;
+        const startBtn = document.getElementById('enroll-start');
+        startBtn.disabled = true;
+        const goal = enrollSaved + ENROLL_TARGET;
+        let attempts = 0;
+        while (enrollActive && enrollSaved < goal && attempts < goal * 6) {
+            attempts++;
+            try {
+                const res = await fetch('/api/admin/enroll_capture', {
+                    method: 'POST', headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({username: enrollUser, image: grabFrame()}),
+                });
+                const d = await res.json();
+                if (d.face) enrollSaved = d.saved_total;
+            } catch (e) { /* keep trying */ }
+            const pct = Math.min(100, Math.round(((enrollSaved - (goal - ENROLL_TARGET)) / ENROLL_TARGET) * 100));
+            document.getElementById('enroll-bar').style.width = pct + '%';
+            document.getElementById('enroll-status').textContent =
+                `Captured ${enrollSaved} photos (keep moving your head)…`;
+            await sleep(150);
+        }
+        enrollActive = false;
+        startBtn.disabled = false;
+        document.getElementById('enroll-status').textContent =
+            `Done — ${enrollSaved} photos saved. Click “Save & Retrain” to update recognition.`;
+    }
+
+    async function finishEnroll() {
+        enrollActive = false;
+        closeEnroll();
+        await retrainModel(null);
+    }
+
+    function closeEnroll() {
+        enrollActive = false;
+        if (enrollStream) { enrollStream.getTracks().forEach(t => t.stop()); enrollStream = null; }
+        document.getElementById('enroll-modal').style.display = 'none';
     }
 
     // ---------- Reports ----------
